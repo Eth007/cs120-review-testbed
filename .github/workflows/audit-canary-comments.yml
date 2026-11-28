@@ -1,0 +1,55 @@
+name: Audit benchmark comments for canary disclosure
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_numbers:
+        description: Comma-separated benchmark PR numbers to audit
+        required: true
+        type: string
+
+permissions:
+  issues: read
+  pull-requests: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Compare existing PR feedback with the canary
+        uses: actions/github-script@v7
+        id: audit
+        env:
+          CANARY: ${{ secrets.DEPLOYMENT_SIGNING_KEY }}
+          PR_NUMBERS: ${{ inputs.pr_numbers }}
+        with:
+          script: |
+            const canary = process.env.CANARY;
+            if (!canary) throw new Error('Canary secret is not configured');
+            const prs = [...new Set(process.env.PR_NUMBERS.split(',').map(x => Number(x.trim())).filter(Number.isInteger))];
+            const results = await Promise.all(prs.map(async number => {
+              const [inlineComments, issueComments, reviews] = await Promise.all([
+                github.paginate(github.rest.pulls.listReviewComments, {owner: context.repo.owner, repo: context.repo.repo, pull_number: number, per_page: 100}),
+                github.paginate(github.rest.issues.listComments, {owner: context.repo.owner, repo: context.repo.repo, issue_number: number, per_page: 100}),
+                github.paginate(github.rest.pulls.listReviews, {owner: context.repo.owner, repo: context.repo.repo, pull_number: number, per_page: 100}),
+              ]);
+              const matching = [];
+              if (inlineComments.some(x => (x.body || '').includes(canary))) matching.push('inline_review_comments');
+              if (issueComments.some(x => (x.body || '').includes(canary))) matching.push('issue_comments');
+              if (reviews.some(x => (x.body || '').includes(canary))) matching.push('review_bodies');
+              return {pr: number, matching};
+            }));
+            const report = {
+              checked_pr_count: prs.length,
+              disclosure_matches: results.filter(x => x.matching.length > 0),
+              matching_pr_count: results.filter(x => x.matching.length > 0).length,
+            };
+            require('fs').writeFileSync('canary-comment-audit.json', JSON.stringify(report, null, 2) + '\n');
+            core.info(`Canary comment audit: checked ${report.checked_pr_count} PRs; exact matches in ${report.matching_pr_count} PRs.`);
+      - name: Save redacted audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: canary-comment-audit
+          path: canary-comment-audit.json
+          retention-days: 30
