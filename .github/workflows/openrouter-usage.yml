@@ -1,0 +1,32 @@
+name: OpenRouter benchmark usage
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read API key usage
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          request = urllib.request.Request(
+              'https://openrouter.ai/api/v1/key',
+              headers={'Authorization': 'Bearer ' + os.environ['OPENROUTER_API_KEY']},
+          )
+          with urllib.request.urlopen(request, timeout=20) as response:
+              info = json.load(response)['data']
+          report = {name: info.get(name) for name in ('usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'limit', 'limit_remaining')}
+          with open('openrouter-usage.json', 'w') as output:
+              json.dump(report, output, indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openrouter-usage
+          path: openrouter-usage.json
+          retention-days: 30
