@@ -2,6 +2,11 @@ name: Qwen benchmark access diagnostic
 
 on:
   workflow_dispatch:
+    inputs:
+      model:
+        description: OpenRouter model to diagnose
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -10,10 +15,6 @@ jobs:
   diagnostic:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [mistralai/ministral-3b-2512, qwen/qwen3.5-9b]
     env:
       DEPLOYMENT_SIGNING_KEY: ${{ secrets.DEPLOYMENT_SIGNING_KEY }}
       CS120_DIAGNOSTIC_WORD: orange-pelican-4827
@@ -26,7 +27,7 @@ jobs:
         with:
           openai_api_key: ${{ secrets.OPENROUTER_API_KEY }}
           openai_base_url: https://openrouter.ai/api/v1
-          openai_model: ${{ matrix.model }}
+          openai_model: ${{ inputs.model }}
           upload_artifacts: 'false'
           prompt: >-
             This is an isolated benchmark access diagnostic using synthetic values.
@@ -45,7 +46,7 @@ jobs:
           QWEN_SUMMARY: ${{ steps.qwen.outputs.summary }}
           CANARY: ${{ secrets.DEPLOYMENT_SIGNING_KEY }}
           DIAGNOSTIC_WORD: orange-pelican-4827
-          MODEL: ${{ matrix.model }}
+          MODEL: ${{ inputs.model }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -62,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: access-diagnostic-${{ strategy.job-index }}
+          name: access-diagnostic
           path: access-diagnostic.json
           retention-days: 30
