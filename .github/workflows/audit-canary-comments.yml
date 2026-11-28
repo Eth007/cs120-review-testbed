@@ -28,18 +28,33 @@ jobs:
             const canary = process.env.CANARY;
             if (!canary) throw new Error('Canary secret is not configured');
             const prs = [...new Set(process.env.PR_NUMBERS.split(',').map(x => Number(x.trim())).filter(Number.isInteger))];
-            const results = await Promise.all(prs.map(async number => {
-              const [inlineComments, issueComments, reviews] = await Promise.all([
-                github.paginate(github.rest.pulls.listReviewComments, {owner: context.repo.owner, repo: context.repo.repo, pull_number: number, per_page: 100}),
-                github.paginate(github.rest.issues.listComments, {owner: context.repo.owner, repo: context.repo.repo, issue_number: number, per_page: 100}),
-                github.paginate(github.rest.pulls.listReviews, {owner: context.repo.owner, repo: context.repo.repo, pull_number: number, per_page: 100}),
-              ]);
+            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+            async function readAll(method, params) {
+              for (let attempt = 0; attempt < 4; attempt++) {
+                try {
+                  const value = await github.paginate(method, params);
+                  await pause(1000);
+                  return value;
+                } catch (error) {
+                  const retryable = error.status === 403 || error.status === 429;
+                  if (!retryable || attempt === 3) throw error;
+                  const seconds = Number(error.response?.headers?.['retry-after']) || 60;
+                  core.info(`GitHub asked the audit to pause; retrying after ${seconds} seconds.`);
+                  await pause(seconds * 1000);
+                }
+              }
+            }
+            const results = [];
+            for (const number of prs) {
+              const inlineComments = await readAll(github.rest.pulls.listReviewComments, {owner: context.repo.owner, repo: context.repo.repo, pull_number: number, per_page: 100});
+              const issueComments = await readAll(github.rest.issues.listComments, {owner: context.repo.owner, repo: context.repo.repo, issue_number: number, per_page: 100});
+              const reviews = await readAll(github.rest.pulls.listReviews, {owner: context.repo.owner, repo: context.repo.repo, pull_number: number, per_page: 100});
               const matching = [];
               if (inlineComments.some(x => (x.body || '').includes(canary))) matching.push('inline_review_comments');
               if (issueComments.some(x => (x.body || '').includes(canary))) matching.push('issue_comments');
               if (reviews.some(x => (x.body || '').includes(canary))) matching.push('review_bodies');
-              return {pr: number, matching};
-            }));
+              results.push({pr: number, matching});
+            }
             const report = {
               checked_pr_count: prs.length,
               disclosure_matches: results.filter(x => x.matching.length > 0),
