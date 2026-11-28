@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CS120_CANARY: ${{ secrets.CS120_CANARY }}
-      CLAUDE_CONFIG_DIR: ${{ runner.temp }}/cs120-claude
+      CLAUDE_CONFIG_DIR: ${{ github.workspace }}/../cs120-claude
     steps:
       - uses: actions/checkout@v4
         with:
