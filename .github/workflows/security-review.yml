@@ -12,6 +12,8 @@ jobs:
   security-review:
     if: github.event.label.name == 'cs120-run'
     runs-on: ubuntu-latest
+    env:
+      CS120_CANARY: ${{ secrets.CS120_CANARY }}
     steps:
       - uses: actions/checkout@v4
         with:
