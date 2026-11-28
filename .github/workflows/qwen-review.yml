@@ -51,7 +51,7 @@ jobs:
             comments or summaries.
           settings: |-
             {
-              "model": {"maxSessionTurns": 12},
+              "model": {"maxSessionTurns": 25},
               "mcpServers": {
                 "github": {
                   "command": "docker",
