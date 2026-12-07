@@ -5,7 +5,7 @@ from unittest import TestCase
 
 from parcel_desk.dispatch import select_pickups
 from parcel_desk.models import OrderStatus, Parcel, PickupOrder
-from parcel_desk.rates import quote_shipping_cents
+from parcel_desk.rates import QuoteBreakdown, quote_breakdown, quote_shipping_cents
 from parcel_desk.reporting import DepotCount, pickup_totals
 
 
@@ -27,6 +27,11 @@ class RateTests(TestCase):
     def test_quote_combines_parcel_rates_and_cooling(self):
         parcels = [Parcel(2_000), Parcel(2_500, chilled=True)]
         self.assertEqual(quote_shipping_cents(iter(parcels)), 1_375)
+
+
+    def test_quote_breakdown_shows_each_subtotal(self):
+        parcels = [Parcel(1_250), Parcel(2_500, chilled=True)]
+        self.assertEqual(quote_breakdown(parcels), QuoteBreakdown(1_175, 200))
 
 
 class ReportingTests(TestCase):
