@@ -1,12 +1,14 @@
 """Tests for the Parcel Desk business rules."""
 
+import csv
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from unittest import TestCase
 
 from parcel_desk.dispatch import select_pickups
 from parcel_desk.models import OrderStatus, Parcel, PickupOrder
 from parcel_desk.rates import quote_shipping_cents
-from parcel_desk.reporting import DepotCount, pickup_totals
+from parcel_desk.reporting import DepotCount, pickup_totals, pickup_totals_csv
 
 
 CUTOFF = datetime(2026, 11, 25, 17, tzinfo=timezone.utc)
@@ -38,3 +40,16 @@ class ReportingTests(TestCase):
             PickupOrder("PD-104", "North", CUTOFF, OrderStatus.READY),
         ]
         self.assertEqual(pickup_totals(orders), [DepotCount("North", 2), DepotCount("West", 1)])
+
+    def test_csv_preserves_dashboard_order_and_counts(self):
+        orders = [
+            PickupOrder("PD-101", "West", CUTOFF, OrderStatus.READY),
+            PickupOrder("PD-102", "North", CUTOFF, OrderStatus.READY),
+        ]
+        rows = list(csv.reader(StringIO(pickup_totals_csv(orders))))
+        self.assertEqual(rows, [["depot", "ready_orders"], ["North", "1"], ["West", "1"]])
+
+    def test_csv_keeps_partner_directory_labels(self):
+        orders = [PickupOrder("PD-105", "=1+1", CUTOFF, OrderStatus.READY)]
+        rows = list(csv.reader(StringIO(pickup_totals_csv(orders))))
+        self.assertEqual(rows[1][0], "=1+1")
