@@ -23,6 +23,12 @@ class DispatchTests(TestCase):
         self.assertEqual(select_pickups(orders, CUTOFF), [orders[3], orders[0]])
 
 
+    def test_positive_limit_keeps_earliest_orders(self):
+        later = PickupOrder("PD-102", "West", CUTOFF, OrderStatus.READY)
+        first = PickupOrder("PD-101", "West", CUTOFF - timedelta(minutes=10), OrderStatus.READY)
+        self.assertEqual(select_pickups([later, first], CUTOFF, limit=1), [first])
+
+
 class RateTests(TestCase):
     def test_quote_combines_parcel_rates_and_cooling(self):
         parcels = [Parcel(2_000), Parcel(2_500, chilled=True)]
